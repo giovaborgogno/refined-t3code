@@ -3,6 +3,10 @@ import {
   pullRequestMergeReadinessTier,
 } from "@t3tools/client-runtime/thread-pull-requests";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import {
+  pullRequestStackKey,
+  pullRequestStackRuns,
+} from "@t3tools/client-runtime/pull-request-stack";
 import { msg, type Msg } from "gt-react";
 
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
@@ -398,12 +402,16 @@ export function groupPullRequestsByInvolvement<Entry extends ScopedEntry>(
 
 /**
  * Nothing is left but the merge. A repository that asks for no review reports no decision, and one
- * without checks reports no state, but one of the two has to say yes.
+ * without checks reports no state, but one of the two has to say yes. An approval can come from
+ * somebody whose review the rules do not count, so the host's own refusal goes first.
  */
 export function isReadyToMerge(
-  entry: Pick<PullRequestListEntry, "isDraft" | "mergeability" | "reviewDecision" | "checksState">,
+  entry: Pick<
+    PullRequestListEntry,
+    "isDraft" | "mergeability" | "mergeBlocked" | "reviewDecision" | "checksState"
+  >,
 ): boolean {
-  if (entry.isDraft || entry.mergeability === "conflicting") return false;
+  if (entry.isDraft || entry.mergeability === "conflicting" || entry.mergeBlocked) return false;
   const approved = entry.reviewDecision === "approved";
   if (entry.checksState === undefined) return approved;
   return entry.checksState === "passing" && (approved || entry.reviewDecision === undefined);
@@ -446,10 +454,23 @@ export function pullRequestSections<Entry extends ScopedEntry>(
     involvement === "authored"
       ? ["ready", "open", "merged", "closed"]
       : ["reviewRequested", "teamReviewRequested", "reviewed", "done"];
+  // A stack merges from the bottom, so its lowest open layer says whether it can move.
+  const nextLayers = new Map<string, Entry>();
+  if (involvement === "authored") {
+    for (const entry of [...entries, ...more.entries]) {
+      const stack = pullRequestStackKey(entry);
+      if (stack === null || entry.state !== "open") continue;
+      const next = nextLayers.get(stack);
+      if (next === undefined || entry.stack!.position < next.stack!.position)
+        nextLayers.set(stack, entry);
+    }
+  }
   const sectionOf = (entry: Entry): PullRequestGroupKey => {
     if (involvement === "authored") {
       if (entry.state !== "open") return entry.state;
-      return isReadyToMerge(entry) ? "ready" : "open";
+      const stack = pullRequestStackKey(entry);
+      const next = stack === null ? undefined : nextLayers.get(stack);
+      return isReadyToMerge(next ?? entry) ? "ready" : "open";
     }
     if (entry.state !== "open") return "done";
     if (!entry.viewerReviewRequested) return "reviewed";
@@ -480,6 +501,13 @@ export function pullRequestSections<Entry extends ScopedEntry>(
           },
         ];
   });
+}
+
+/** Each group in the order it is drawn, with the layers of a stack next to each other. */
+export function withStacksTogether<Entry extends ScopedEntry>(
+  groups: ReadonlyArray<PullRequestGroup<Entry>>,
+): ReadonlyArray<PullRequestGroup<Entry>> {
+  return groups.map((group) => ({ ...group, entries: pullRequestStackRuns(group.entries).flat() }));
 }
 
 export function pullRequestEntryKey(entry: ScopedEntry): string {
@@ -680,7 +708,9 @@ export function partitionPullRequestsWithPriority<Entry extends PullRequestListE
   for (const entry of entries) {
     const key = entry.url;
     if (authoredByKey.has(key)) {
-      authoredByKey.set(key, entry);
+      // Only the viewer's own list asks whether the host blocks the merge.
+      const mergeBlocked = entry.mergeBlocked ?? authoredByKey.get(key)?.mergeBlocked;
+      authoredByKey.set(key, mergeBlocked === undefined ? entry : { ...entry, mergeBlocked });
     } else if (reviewByKey.has(key)) {
       reviewByKey.set(key, entry);
       if (!entry.viewerReviewRequested) askedByTeam.add(key);

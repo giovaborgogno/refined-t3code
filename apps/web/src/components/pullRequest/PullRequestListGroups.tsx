@@ -1,10 +1,14 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { PullRequestAction } from "@t3tools/contracts/pullRequest";
 import { type EnvironmentPullRequestEntry } from "@t3tools/client-runtime/pull-request-list-merge";
+import {
+  pullRequestStackKey,
+  pullRequestStackRuns,
+} from "@t3tools/client-runtime/pull-request-stack";
 import { T, useMessages } from "gt-react";
 import * as Schema from "effect/Schema";
 import { TriangleIcon } from "lucide-react";
-import { useDeferredValue, type RefCallback } from "react";
+import { useDeferredValue, useState, type RefCallback } from "react";
 
 import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { cn } from "~/lib/utils";
@@ -19,6 +23,7 @@ import {
   type PullRequestGroupKey,
 } from "./pullRequestList.logic";
 import { PullRequestRow, type PullRequestRowTarget } from "./PullRequestRow";
+import { PullRequestStackRows } from "./PullRequestStackRows";
 import {
   PullRequestSpeedModeProvider,
   type PullRequestSpeedActionResult,
@@ -128,6 +133,7 @@ export function PullRequestListGroups({
     NO_CHOICES,
     ExpandedGroups,
   );
+  const [foldedStacks, setFoldedStacks] = useState<ReadonlySet<string>>(() => new Set());
   // A lone section has nothing to make room for.
   const isExpanded = (key: PullRequestGroupKey) =>
     groups.length === 1 || (expandedGroups[key] ?? !startsClosed(key));
@@ -141,6 +147,44 @@ export function PullRequestListGroups({
   // Alone, "Others" names nothing the page title doesn't.
   const onlyOthers = groups.length === 1 && groups[0]?.key === "others";
   const repositoryLabels = pullRequestRepositoryLabels(groups.flatMap((group) => group.entries));
+  const renderRow = (
+    group: PullRequestGroup<EnvironmentPullRequestEntry>,
+    entry: EnvironmentPullRequestEntry,
+    wholeStackListed: boolean,
+  ) => {
+    const entryKey = pullRequestEntryKey(entry);
+    const environmentLabel = environmentLabels?.get(entry.environmentId);
+    return (
+      <PullRequestRow
+        key={entryKey}
+        statsKey={entryKey}
+        statsRef={statsRef}
+        entry={entry}
+        wholeStackListed={wholeStackListed}
+        repositoryLabel={repositoryLabels.get(pullRequestRepositoryKey(entry)) ?? null}
+        showProvider={showProvider}
+        authored={authored || group.key === "authored"}
+        underReviewHeading={group.key === "reviewRequested" || group.key === "teamReviewRequested"}
+        {...(environmentLabel !== undefined ? { environmentLabel } : {})}
+        matchedElsewhere={
+          query.length > 0 && scorePullRequestMatch(entry, query) <= MATCHED_ELSEWHERE_SCORE
+        }
+        selected={
+          selected?.environmentId === entry.environmentId &&
+          selected.repository === entry.repository &&
+          selected.host?.toLowerCase() === entry.host.toLowerCase() &&
+          selected.number === entry.number
+        }
+        onSelect={onSelect}
+        onIntent={onIntent}
+        hostActions={hostActionsOf(entry)}
+        onActed={onActed}
+        closing={closingKeys.has(entryKey)}
+        sweeping={sweepingKeys.has(entryKey)}
+        onCloseSweepStart={onCloseSweepStart}
+      />
+    );
+  };
   return (
     <PullRequestSpeedModeProvider>
       <div className={cn("space-y-2", sweepingKeys.size > 0 && "**:pointer-events-none")}>
@@ -157,40 +201,29 @@ export function PullRequestListGroups({
                 }}
               />
             )}
-            {(isExpanded(group.key) ? (shownEntries.get(group.key) ?? []) : []).map((entry) => {
-              const entryKey = pullRequestEntryKey(entry);
-              const environmentLabel = environmentLabels?.get(entry.environmentId);
+            {pullRequestStackRuns(
+              isExpanded(group.key) ? (shownEntries.get(group.key) ?? []) : [],
+            ).map((run) => {
+              const [first] = run;
+              const { stack } = first;
+              if (stack === undefined || run.length === 1) return renderRow(group, first, false);
+              const stackKey = `${group.key}:${pullRequestStackKey(first)}`;
               return (
-                <PullRequestRow
-                  key={entryKey}
-                  statsKey={entryKey}
-                  statsRef={statsRef}
-                  entry={entry}
-                  repositoryLabel={repositoryLabels.get(pullRequestRepositoryKey(entry)) ?? null}
-                  showProvider={showProvider}
-                  authored={authored || group.key === "authored"}
-                  underReviewHeading={
-                    group.key === "reviewRequested" || group.key === "teamReviewRequested"
+                <PullRequestStackRows
+                  key={stackKey}
+                  number={stack.number}
+                  layers={run}
+                  expanded={!foldedStacks.has(stackKey)}
+                  onToggle={() =>
+                    setFoldedStacks((current) => {
+                      const next = new Set(current);
+                      if (!next.delete(stackKey)) next.add(stackKey);
+                      return next;
+                    })
                   }
-                  {...(environmentLabel !== undefined ? { environmentLabel } : {})}
-                  matchedElsewhere={
-                    query.length > 0 &&
-                    scorePullRequestMatch(entry, query) <= MATCHED_ELSEWHERE_SCORE
-                  }
-                  selected={
-                    selected?.environmentId === entry.environmentId &&
-                    selected.repository === entry.repository &&
-                    selected.host?.toLowerCase() === entry.host.toLowerCase() &&
-                    selected.number === entry.number
-                  }
-                  onSelect={onSelect}
-                  onIntent={onIntent}
-                  hostActions={hostActionsOf(entry)}
-                  onActed={onActed}
-                  closing={closingKeys.has(entryKey)}
-                  sweeping={sweepingKeys.has(entryKey)}
-                  onCloseSweepStart={onCloseSweepStart}
-                />
+                >
+                  {run.map((entry) => renderRow(group, entry, run.length >= stack.size))}
+                </PullRequestStackRows>
               );
             })}
             {group.truncated &&

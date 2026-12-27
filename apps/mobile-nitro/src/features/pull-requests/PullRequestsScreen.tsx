@@ -15,6 +15,7 @@ import {
   pullRequestMenuFilters,
   typedAuthorsConflict,
 } from "@t3tools/client-runtime/pull-request-query";
+import { pullRequestStackRuns } from "@t3tools/client-runtime/pull-request-stack";
 import { msg } from "gt-i18n";
 import {
   createContext,
@@ -238,15 +239,17 @@ export function PullRequestsScreen() {
     () =>
       listing === null
         ? []
-        : filterPullRequestList(
-            listing.entries,
-            controls,
-            listing.viewers,
-            query,
-            listing.localSearchHosts,
-            connectedIds,
-            coveredRepositories,
-          ),
+        : pullRequestStackRuns(
+            filterPullRequestList(
+              listing.entries,
+              controls,
+              listing.viewers,
+              query,
+              listing.localSearchHosts,
+              connectedIds,
+              coveredRepositories,
+            ),
+          ).flat(),
     [connectedIds, controls, coveredRepositories, listing, query],
   );
 

@@ -116,6 +116,17 @@ query PullRequestMergeability($ids: [ID!]!) {
   }
 }
 
+# Whether the branch's rules let it merge. GitHub works this out row by row, about a quarter of a
+# second each: asked for in a listing it runs past GitHub's ten second limit and the read fails.
+query PullRequestMergeStates($ids: [ID!]!) {
+  nodes(ids: $ids) {
+    ... on PullRequest {
+      id
+      mergeStateStatus
+    }
+  }
+}
+
 query PullRequestStats($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {

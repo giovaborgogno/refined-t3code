@@ -1187,16 +1187,18 @@ export function PullRequestsPage() {
       const orderedKeys = readCloseSweep().displayGroups.flatMap((candidate) =>
         candidate.entries.map(pullRequestEntryKey),
       );
+      const rowElement = (key: string) =>
+        scrollRef.current?.querySelector(`[data-pull-request-key="${CSS.escape(key)}"]`) ?? null;
       const canClose = (key: string) => {
         const row = readCloseSweep().closeSweepRows.get(key);
         return (
           row?.groupKey === group.key &&
           row.entry.state === "open" &&
+          // A folded stack's layers are not on screen, so a sweep across it must not close them.
+          rowElement(key) !== null &&
           readCloseSweep().hostActionsOf(row.entry).has("close") &&
           !readCloseSweep().closingKeys.has(key) &&
-          !scrollRef.current?.querySelector(
-            `[data-pull-request-key="${CSS.escape(key)}"] [data-pull-request-action-pending="true"]`,
-          )
+          !rowElement(key)?.querySelector('[data-pull-request-action-pending="true"]')
         );
       };
       let sweptKeys: string[] = [];
