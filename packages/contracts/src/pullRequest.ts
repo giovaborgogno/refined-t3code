@@ -394,11 +394,6 @@ export const PullRequestListEntry = Schema.Struct({
   isDraft: Schema.Boolean,
   mergeability: PullRequestMergeability,
   rebaseRequired: Schema.optional(Schema.Boolean),
-  /**
-   * The host refuses the merge for now: a required review or check is missing. Absent where the
-   * host was not asked or could not say.
-   */
-  mergeBlocked: Schema.optional(Schema.Boolean),
   /** Zero until fetched through `PullRequestListStatsInput`; GitHub listings omit counts. */
   additions: NonNegativeInt,
   deletions: NonNegativeInt,
@@ -730,7 +725,6 @@ export const PullRequestDetail = Schema.Struct({
   isDraft: Schema.Boolean,
   mergeability: PullRequestMergeability,
   rebaseRequired: Schema.optional(Schema.Boolean),
-  mergeBlocked: Schema.optional(Schema.Boolean),
   additions: NonNegativeInt,
   deletions: NonNegativeInt,
   changedFiles: NonNegativeInt,

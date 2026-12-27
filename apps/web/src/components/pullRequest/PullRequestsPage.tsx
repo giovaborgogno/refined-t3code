@@ -66,6 +66,7 @@ import {
   settlePullRequestOverrides,
   largestPullRequestReadCount,
   samePullRequestListCursors,
+  withMergeBlocks,
   withTeamReviewRequests,
 } from "./pullRequestList.logic";
 import {
@@ -94,6 +95,7 @@ import {
 import { PullRequestsColumn } from "./PullRequestsColumn";
 import { PullRequestListGroups } from "./PullRequestListGroups";
 import { pullRequestPanelReference } from "./usePullRequestDetail";
+import { usePullRequestMergeBlocks } from "./usePullRequestMergeBlocks";
 import { usePullRequestIntentPrefetch } from "./usePullRequestIntentPrefetch";
 import {
   usePullRequestDisplayGroups,
@@ -730,6 +732,22 @@ export function PullRequestsPage() {
   const showingCarried = answered === null && carried !== null;
   const loadingMore = listQuery.isPending && listData !== null;
   const firstLoad = listQuery.awaitingFirstAnswer && listData === null;
+  const mergeBlocks = usePullRequestMergeBlocks(
+    search.involvement === "authored"
+      ? (listData?.entries ?? [])
+      : (authoredQuery.data?.entries ?? heldPartitions?.authored ?? []),
+    (input) =>
+      environmentQueries.map(({ environmentId, projectIds }) => ({
+        environmentId,
+        input: {
+          ...input,
+          limit: PAGE_SIZE,
+          ...(scopedProjectId ? { projectId: scopedProjectId } : {}),
+          ...(projectIds ? { projectIds } : {}),
+          ...(search.host ? { host: search.host } : {}),
+        },
+      })),
+  );
 
   if (
     answered !== null &&
@@ -834,6 +852,7 @@ export function PullRequestsPage() {
             ...moreTargets.first,
             ...moreTargets.second,
             ...requestedByNameTargets,
+            ...mergeBlocks.targets,
           ]
         : []
     ).filter(
@@ -908,11 +927,11 @@ export function PullRequestsPage() {
     entriesByStatsKey,
     heldPullRequestsBySurface,
   } = pullRequestGroups({
-    known: withTeamReviewRequests(shownEntries, openEntries),
+    known: withMergeBlocks(withTeamReviewRequests(shownEntries, openEntries), mergeBlocks.blocks),
     // The baseline was read without typed qualifiers, and rows cannot be checked for `checks:`.
     baseline:
       typedParsed.filters.checks === undefined && baselineQuery.data !== null
-        ? withTeamReviewRequests(shownBaseline, openEntries)
+        ? withMergeBlocks(withTeamReviewRequests(shownBaseline, openEntries), mergeBlocks.blocks)
         : undefined,
     providers: baselineQuery.data?.providers ?? listData?.providers ?? [],
     viewers,
@@ -926,10 +945,13 @@ export function PullRequestsPage() {
       heldPartitions === undefined
         ? undefined
         : {
-            authored: shownHeldAuthored,
+            authored: withMergeBlocks(shownHeldAuthored, mergeBlocks.blocks),
             reviewing: shownHeldReviewing,
           },
-    authored: partitionsWanted && authoredQuery.data !== null ? shownAuthored : undefined,
+    authored:
+      partitionsWanted && authoredQuery.data !== null
+        ? withMergeBlocks(shownAuthored, mergeBlocks.blocks)
+        : undefined,
     reviewing:
       partitionsWanted && reviewingQuery.data !== null
         ? withTeamReviewRequests(shownReviewing, openEntries)

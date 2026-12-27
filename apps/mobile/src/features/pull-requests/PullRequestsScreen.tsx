@@ -6,7 +6,6 @@ import {
   pullRequestMenuFilters,
   typedAuthorsConflict,
 } from "@t3tools/client-runtime/pull-request-query";
-import { pullRequestStackRuns } from "@t3tools/client-runtime/pull-request-stack";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 import { useNavigation } from "@react-navigation/native";
@@ -211,17 +210,15 @@ export function PullRequestsScreen(
   );
   const entries = useMemo(
     () =>
-      pullRequestStackRuns(
-        filterPullRequestList(
-          result.entries,
-          controls,
-          result.data?.viewers ?? {},
-          query,
-          result.data.localSearchHosts,
-          connectedEnvironmentIds,
-          coveredRepositories,
-        ),
-      ).flat(),
+      filterPullRequestList(
+        result.entries,
+        controls,
+        result.data?.viewers ?? {},
+        query,
+        result.data.localSearchHosts,
+        connectedEnvironmentIds,
+        coveredRepositories,
+      ),
     [result.entries, controls, query, result.data, connectedEnvironmentIds, coveredRepositories],
   );
   const facets = pullRequestListFacets(result.entries);

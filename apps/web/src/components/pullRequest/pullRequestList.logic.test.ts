@@ -20,7 +20,9 @@ import {
   samePullRequestListCursors,
   pullRequestEntryKey,
   groupPullRequestsByInvolvement,
+  pullRequestMergeBlocks,
   pullRequestSections,
+  withMergeBlocks,
   pullRequestRepositoryLabels,
   withTeamReviewRequests,
   pullRequestStatsBatches,
@@ -182,17 +184,45 @@ describe("pullRequestSections", () => {
     ]);
   });
 
-  it("does not call an approval ready while the host blocks the merge", () => {
-    const own = [
-      entry({ number: 1, checksState: "passing", reviewDecision: "approved", mergeBlocked: true }),
-      entry({ number: 2, checksState: "passing", reviewDecision: "approved", mergeBlocked: false }),
-    ];
-    expect(
-      listed(pullRequestSections("authored", own, { entries: [], truncated: new Set() })),
-    ).toEqual([
+  it("calls an approval ready only where the host counts it", () => {
+    const row = (number: number, repository: string) =>
+      entry({
+        number,
+        repository,
+        url: `https://github.com/${repository}/pull/${number}`,
+        checksState: "passing",
+        reviewDecision: "approved",
+      });
+    const own = [row(1, "o/ruled"), row(2, "o/ruled"), row(3, "o/free"), row(4, "o/finished")];
+    const answer = (entries: ReadonlyArray<PullRequestListEntry>) => ({
+      entries,
+      errors: [],
+      truncated: false,
+    });
+    type Answer = ReturnType<typeof answer> | null;
+    const sections = (...answers: [open: Answer, merged: Answer]) =>
+      listed(
+        pullRequestSections(
+          "authored",
+          withMergeBlocks(own, pullRequestMergeBlocks(own, ...answers)),
+          {
+            entries: [],
+            truncated: new Set(),
+          },
+        ),
+      );
+    const open = answer([row(2, "o/ruled")]);
+    expect(sections(null, null)).toEqual([["open", [1, 2, 3, 4], false]]);
+    expect(sections(open, null)).toEqual([
       ["ready", [2], false],
-      ["open", [1], false],
+      ["open", [1, 3, 4], false],
     ]);
+    // Nothing the host approved in `o/free`: it asks for no review, so any approval will do.
+    expect(sections(open, answer([row(9, "o/finished")]))).toEqual([
+      ["ready", [2, 3], false],
+      ["open", [1, 4], false],
+    ]);
+    expect(sections({ ...open, truncated: true }, null)).toEqual([["ready", [1, 2, 3, 4], false]]);
   });
 
   it("keeps a stack in the section of its lowest open layer", () => {

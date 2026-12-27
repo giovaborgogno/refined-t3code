@@ -398,11 +398,13 @@ export function pullRequestViewMatches(
   return key(view) === key(scope);
 }
 
+type ListRow = PullRequestListEntry & {
+  readonly environmentId?: string;
+  readonly mergeBlocked?: boolean | null;
+};
+
 /** Whether a list row would draw the same; rows are rebuilt on every answer. */
-export function pullRequestListRowsAreEqual(
-  previous: PullRequestListEntry & { readonly environmentId?: string },
-  next: PullRequestListEntry & { readonly environmentId?: string },
-) {
+export function pullRequestListRowsAreEqual(previous: ListRow, next: ListRow) {
   return (
     previous === next ||
     (previous.environmentId === next.environmentId &&
