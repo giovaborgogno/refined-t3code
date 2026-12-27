@@ -7,6 +7,7 @@ import {
   pullRequestLayerParams,
   pullRequestStackMergeLabel,
   pullRequestStackMergeScope,
+  pullRequestStackRuns,
   savedPullRequestStack,
   singlePullRequestMergeAllowed,
 } from "./pullRequestStack.ts";
@@ -201,5 +202,25 @@ describe("saved stack navigation", () => {
       stack: null,
     };
     expect(savedPullRequestStack([link, newerDismissedWithoutStack], reference)?.number).toBe(10);
+  });
+});
+
+describe("pullRequestStackRuns", () => {
+  it("puts a stack's layers together, top first, and never joins stacks of two repositories", () => {
+    const row = (number: number, position?: number, repository = "acme/web") => ({
+      number,
+      host: "github.com",
+      repository,
+      ...(position === undefined ? {} : { stack: { number: 10, position, size: 3, base: "main" } }),
+    });
+    const runs = pullRequestStackRuns([
+      row(1),
+      row(2, 2),
+      row(3),
+      row(4, 1, "acme/docs"),
+      row(5, 3),
+      row(6, 1),
+    ]);
+    expect(runs.map((run) => run.map(({ number }) => number))).toEqual([[1], [5, 2, 6], [3], [4]]);
   });
 });

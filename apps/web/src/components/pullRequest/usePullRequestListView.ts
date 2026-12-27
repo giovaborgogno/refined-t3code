@@ -39,6 +39,7 @@ import {
   resolveSelectedEnvironmentId,
   sortPullRequestGroups,
   withDiffStat,
+  withStacksTogether,
   type PullRequestDiffStats,
   type PullRequestGroup,
   type PullRequestListOverride,
@@ -364,14 +365,16 @@ export function usePullRequestDisplayGroups({
             : overridden,
       };
     });
-    return sortPullRequestGroups(
-      enriched,
-      sort,
-      text,
-      (entry) =>
-        entry.additions + entry.deletions > 0 ||
-        readPullRequestDiffStat(statsByRow, entry) !== undefined,
-      involvement,
+    return withStacksTogether(
+      sortPullRequestGroups(
+        enriched,
+        sort,
+        text,
+        (entry) =>
+          entry.additions + entry.deletions > 0 ||
+          readPullRequestDiffStat(statsByRow, entry) !== undefined,
+        involvement,
+      ),
     );
   })();
   const shownCount = displayGroups.reduce((count, group) => count + group.entries.length, 0);

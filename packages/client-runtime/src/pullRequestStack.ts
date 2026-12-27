@@ -1,6 +1,48 @@
-import type { PullRequestRef, PullRequestStack } from "@t3tools/contracts/pullRequest";
+import type {
+  PullRequestListEntry,
+  PullRequestRef,
+  PullRequestStack,
+} from "@t3tools/contracts/pullRequest";
 import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
 import { mSource, msg, part, plural, type M } from "gt-i18n";
+
+type StackRow = Pick<PullRequestListEntry, "stack" | "host" | "repository"> & {
+  readonly environmentId?: string;
+};
+
+/** Names the stack a list row belongs to; null for a pull request on its own. */
+export function pullRequestStackKey(row: StackRow): string | null {
+  return row.stack === undefined
+    ? null
+    : `${row.environmentId ?? ""}:${row.host}:${row.repository}`.toLowerCase() +
+        `:${row.stack.number}`;
+}
+
+/**
+ * List rows with the layers of a stack together, top layer first, where the stack's first row
+ * stood. A pull request on its own, or the only listed layer, is a run of one.
+ */
+export function pullRequestStackRuns<Row extends StackRow>(
+  rows: ReadonlyArray<Row>,
+): ReadonlyArray<readonly [Row, ...Row[]]> {
+  const runs: Array<[Row, ...Row[]]> = [];
+  const stacks = new Map<string, [Row, ...Row[]]>();
+  for (const row of rows) {
+    const key = pullRequestStackKey(row);
+    const stack = key === null ? undefined : stacks.get(key);
+    if (stack !== undefined) {
+      stack.push(row);
+      continue;
+    }
+    const run: [Row, ...Row[]] = [row];
+    runs.push(run);
+    if (key !== null) stacks.set(key, run);
+  }
+  for (const run of stacks.values()) {
+    run.sort((left, right) => (right.stack?.position ?? 0) - (left.stack?.position ?? 0));
+  }
+  return runs;
+}
 
 /** Why a stack cannot merge through a layer; each client words it. */
 export type PullRequestStackMergeBlocker =

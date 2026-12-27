@@ -65,7 +65,10 @@ export function PullRequestStatusSection({
   detail,
   checksState,
 }: {
-  detail: Pick<PullRequestDetailView, "state" | "isDraft" | "mergeability" | "reviewDecision">;
+  detail: Pick<
+    PullRequestDetailView,
+    "state" | "isDraft" | "mergeability" | "mergeBlocked" | "reviewDecision"
+  >;
   checksState: PullRequestChecksState | null;
 }) {
   const gt = useGT();
@@ -75,6 +78,7 @@ export function PullRequestStatusSection({
     isReadyToMerge({
       isDraft: detail.isDraft,
       mergeability: detail.mergeability,
+      mergeBlocked: detail.mergeBlocked,
       reviewDecision: detail.reviewDecision ?? undefined,
       checksState: checksState ?? undefined,
     });

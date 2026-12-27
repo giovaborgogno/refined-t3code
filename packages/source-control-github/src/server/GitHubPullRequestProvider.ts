@@ -2,12 +2,14 @@ import type {
   PullRequestActor,
   PullRequestCapabilities,
   PullRequestCheck,
+  PullRequestInvolvement,
   PullRequestReaction,
   PullRequestViewerPermissions,
 } from "@t3tools/contracts/pullRequest";
 import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import { removeAgentCredits } from "@t3tools/source-control-core/server/mergeMessage";
 import * as Cache from "effect/Cache";
+import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Equal from "effect/Equal";
 import * as Exit from "effect/Exit";
@@ -25,7 +27,7 @@ import {
   type PullRequestProviderApi,
   type ProviderRepositoryRef,
 } from "@t3tools/source-control-core/server/PullRequestProvider";
-import { reviewBody, toMergeability } from "./gitHubPullRequestJson.ts";
+import { mergeBlockedField, reviewBody, toMergeability } from "./gitHubPullRequestJson.ts";
 import * as Arr from "effect/Array";
 import type {
   GitHubPullRequestListItem,
@@ -245,6 +247,28 @@ function loginAvatarUrl(login: string, host: string): string | null {
   return /^[a-z0-9][a-z0-9-]{0,38}$/iu.test(login) ? `https://${host}/${login}.png?size=80` : null;
 }
 
+// A resolved conversation or a changed rule moves no row, so an answer is not kept for long.
+const MERGE_STATE_TTL_MS = 2 * 60_000;
+const MERGE_STATE_CAPACITY = 1_000;
+const MERGE_STATE_BATCH = 5;
+const MERGE_STATE_CONCURRENCY = 6;
+
+interface HeldMergeState {
+  readonly row: string;
+  readonly status: string;
+  readonly readAt: number;
+}
+
+const mergeStateRow = (item: GitHubPullRequestListItem) =>
+  [item.updatedAt, item.baseBranch, item.mergeability, item.checksState].join("\n");
+
+const mayLookReadyToMerge = (item: GitHubPullRequestListItem) =>
+  item.state === "open" &&
+  !item.isDraft &&
+  item.mergeability !== "conflicting" &&
+  (item.checksState === "passing" || item.checksState === null) &&
+  (item.reviewDecision === "approved" || item.reviewDecision === null);
+
 // Whether search covers a repository changes only when the repository is renamed or moved.
 const SEARCH_COVERAGE_TTL = Duration.hours(1);
 const SEARCH_COVERAGE_CAPACITY = 4096;
@@ -310,6 +334,62 @@ export const make = Effect.gen(function* () {
         pr.updatedAt === item.updatedAt
         ? { ...item, mergeability: toMergeability(pr.mergeable) }
         : item;
+    });
+  });
+
+  // GitHub leaves `reviewDecision` empty under some rulesets, so a bot's approval alone can look
+  // like enough. Only the viewer's own list says "ready to merge", so only its rows are asked about.
+  let mergeStates = new Map<string, HeldMergeState>();
+  const resolveMergeBlocks = Effect.fn("GitHubPullRequestProvider.resolveMergeBlocks")(function* <
+    Item extends GitHubPullRequestListItem,
+  >(
+    input: {
+      readonly cwd: string;
+      readonly host: string;
+      readonly involvement: PullRequestInvolvement;
+    },
+    items: ReadonlyArray<Item>,
+  ) {
+    if (input.involvement !== "authored") return items;
+    const now = yield* Clock.currentTimeMillis;
+    const held = mergeStates;
+    const holding = (item: Item) => {
+      const last = item.nodeId === undefined ? undefined : held.get(item.nodeId);
+      return last?.row === mergeStateRow(item) ? last : undefined;
+    };
+    const candidates = items.filter(
+      (item) => item.nodeId !== undefined && mayLookReadyToMerge(item),
+    );
+    const stale = candidates.filter(
+      (item) => now - (holding(item)?.readAt ?? -Infinity) >= MERGE_STATE_TTL_MS,
+    );
+    const answers = yield* Effect.forEach(
+      Arr.chunksOf(stale, MERGE_STATE_BATCH),
+      (batch) =>
+        cli
+          .listMergeStates({
+            cwd: input.cwd,
+            host: input.host,
+            ids: batch.flatMap((item) => item.nodeId ?? []),
+          })
+          .pipe(
+            Effect.timeout("4 seconds"),
+            Effect.orElseSucceed((): ReadonlyMap<string, string> => new Map()),
+          ),
+      { concurrency: MERGE_STATE_CONCURRENCY },
+    );
+    const states = new Map(answers.flatMap((answer) => [...answer]));
+    for (const item of stale) {
+      const status = item.nodeId === undefined ? undefined : states.get(item.nodeId);
+      if (item.nodeId === undefined || status === undefined || status === "UNKNOWN") continue;
+      held.delete(item.nodeId);
+      held.set(item.nodeId, { row: mergeStateRow(item), status, readAt: now });
+      const oldest = held.keys().next().value;
+      if (held.size > MERGE_STATE_CAPACITY && oldest !== undefined) held.delete(oldest);
+    }
+    return items.map((item) => {
+      const last = mayLookReadyToMerge(item) ? holding(item) : undefined;
+      return last === undefined ? item : { ...item, ...mergeBlockedField(last.status) };
     });
   });
 
@@ -495,6 +575,7 @@ export const make = Effect.gen(function* () {
           Effect.mapError(fail("listChangeRequests")),
           Effect.flatMap((page) =>
             resolveMergeability(input, page.items).pipe(
+              Effect.flatMap((items) => resolveMergeBlocks(input, items)),
               Effect.map((items) => ({
                 ...page,
                 items: items.map((item) => ({
@@ -524,7 +605,12 @@ export const make = Effect.gen(function* () {
           Effect.mapError(fail("listChangeRequestsAcross")),
           Effect.flatMap((batch) =>
             Effect.all(
-              [unresolvedBySearch(input, batch), resolveMergeability(input, batch.items)],
+              [
+                unresolvedBySearch(input, batch),
+                resolveMergeability(input, batch.items).pipe(
+                  Effect.flatMap((items) => resolveMergeBlocks(input, items)),
+                ),
+              ],
               { concurrency: 2 },
             ).pipe(
               Effect.map(([unresolved, items]) => ({
@@ -539,7 +625,13 @@ export const make = Effect.gen(function* () {
           ),
         ),
 
-    forgetListedChangeRequests: cli.forgetPullRequestLists,
+    forgetListedChangeRequests: cli.forgetPullRequestLists.pipe(
+      Effect.andThen(
+        Effect.sync(() => {
+          mergeStates = new Map();
+        }),
+      ),
+    ),
 
     listChangeRequestStats: (input) =>
       cli

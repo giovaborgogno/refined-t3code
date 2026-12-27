@@ -181,6 +181,44 @@ describe("pullRequestSections", () => {
       ["closed", [5], false],
     ]);
   });
+
+  it("does not call an approval ready while the host blocks the merge", () => {
+    const own = [
+      entry({ number: 1, checksState: "passing", reviewDecision: "approved", mergeBlocked: true }),
+      entry({ number: 2, checksState: "passing", reviewDecision: "approved", mergeBlocked: false }),
+    ];
+    expect(
+      listed(pullRequestSections("authored", own, { entries: [], truncated: new Set() })),
+    ).toEqual([
+      ["ready", [2], false],
+      ["open", [1], false],
+    ]);
+  });
+
+  it("keeps a stack in the section of its lowest open layer", () => {
+    const layer = (stack: number, position: number, mergeBlocked: boolean) =>
+      entry({
+        number: stack + position,
+        checksState: "passing",
+        reviewDecision: "approved",
+        mergeBlocked,
+        stack: { number: stack, position, size: 3, base: "main" },
+      });
+    const own = [
+      { ...layer(10, 1, false), state: "merged" as const },
+      layer(10, 3, false),
+      layer(10, 2, true),
+      layer(20, 2, true),
+      layer(20, 1, false),
+    ];
+    expect(
+      listed(pullRequestSections("authored", own, { entries: [], truncated: new Set() })),
+    ).toEqual([
+      ["ready", [22, 21], false],
+      ["open", [13, 12], false],
+      ["merged", [11], false],
+    ]);
+  });
 });
 
 describe("matchesPullRequestFilters", () => {

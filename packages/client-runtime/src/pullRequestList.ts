@@ -416,6 +416,7 @@ export function pullRequestListRowsAreEqual(
       previous.visibility === next.visibility &&
       previous.isDraft === next.isDraft &&
       previous.mergeability === next.mergeability &&
+      previous.mergeBlocked === next.mergeBlocked &&
       previous.baseBranch === next.baseBranch &&
       previous.updatedAt === next.updatedAt &&
       previous.additions === next.additions &&
@@ -426,6 +427,7 @@ export function pullRequestListRowsAreEqual(
       previous.viewerTeamReviewRequested === next.viewerTeamReviewRequested &&
       previous.author?.login === next.author?.login &&
       previous.author?.avatarUrl === next.author?.avatarUrl &&
+      previous.stack?.number === next.stack?.number &&
       previous.stack?.position === next.stack?.position &&
       previous.stack?.size === next.stack?.size &&
       previous.labels.length === next.labels.length &&

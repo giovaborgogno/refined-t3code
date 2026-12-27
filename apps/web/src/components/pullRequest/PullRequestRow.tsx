@@ -3,7 +3,7 @@ import { type EnvironmentPullRequestEntry } from "@t3tools/client-runtime/pull-r
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { msg, T, useMessages } from "gt-react";
-import { EyeIcon, SearchIcon, type LucideIcon } from "lucide-react";
+import { BanIcon, EyeIcon, SearchIcon, type LucideIcon } from "lucide-react";
 import { PullRequestChangeBreakdownStat } from "./PullRequestChangeBreakdownStat";
 import { PullRequestStackPopover } from "./PullRequestStackPopover";
 import {
@@ -119,6 +119,15 @@ function pullRequestRowStatus(
       />
     );
   }
+  if (authored && !entry.isDraft && entry.mergeBlocked) {
+    return (
+      <PullRequestRowStatusIcon
+        Icon={BanIcon}
+        toneClassName="text-muted-foreground/60"
+        label={resolve(msg("Merging is blocked by a required review or check"))}
+      />
+    );
+  }
   if (authored && !entry.isDraft && review && entry.reviewDecision === "approved") {
     return (
       checks(<T>Ready to merge</T>) ?? (
@@ -156,6 +165,7 @@ function PullRequestRowImpl({
   closing = false,
   sweeping = false,
   onCloseSweepStart,
+  wholeStackListed = false,
 }: {
   entry: EnvironmentPullRequestEntry;
   selected: boolean;
@@ -180,6 +190,8 @@ function PullRequestRowImpl({
   closing?: boolean;
   sweeping?: boolean;
   onCloseSweepStart?: (entry: EnvironmentPullRequestEntry, event: PointerEvent) => void;
+  /** Every layer of its stack is a row beside it, so the row names no stack of its own. */
+  wholeStackListed?: boolean;
 }) {
   const m = useMessages();
   const { Icon, providerName, terminology } = getSourceControlPresentationForKind(entry.provider);
@@ -261,7 +273,7 @@ function PullRequestRowImpl({
                   <Icon aria-label={providerName} className="size-3.5" />
                 </SharedTooltipTrigger>
               ) : null}
-              {entry.stack ? (
+              {entry.stack && !wholeStackListed ? (
                 <PullRequestStackPopover
                   environmentId={entry.environmentId}
                   reference={{

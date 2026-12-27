@@ -1796,6 +1796,7 @@ const make = Effect.gen(function* () {
       ...(input.item.rebaseRequired === undefined
         ? {}
         : { rebaseRequired: input.item.rebaseRequired }),
+      ...(input.item.mergeBlocked === undefined ? {} : { mergeBlocked: input.item.mergeBlocked }),
       additions: input.item.additions,
       deletions: input.item.deletions,
       createdAt: input.item.createdAt,
@@ -2519,6 +2520,9 @@ const make = Effect.gen(function* () {
             ...(changeRequest.rebaseRequired === undefined
               ? {}
               : { rebaseRequired: changeRequest.rebaseRequired }),
+            ...(changeRequest.mergeBlocked === undefined
+              ? {}
+              : { mergeBlocked: changeRequest.mergeBlocked }),
             additions: changeRequest.additions,
             deletions: changeRequest.deletions,
             changedFiles: changeRequest.changedFiles,
