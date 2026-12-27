@@ -1,3 +1,4 @@
+import { isPullRequestMergeBlocked } from "@t3tools/client-runtime/pull-request-actions";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type {
@@ -67,7 +68,13 @@ export function PullRequestStatusSection({
 }: {
   detail: Pick<
     PullRequestDetailView,
-    "state" | "isDraft" | "mergeability" | "mergeBlocked" | "reviewDecision"
+    | "provider"
+    | "state"
+    | "isDraft"
+    | "mergeability"
+    | "baseComparison"
+    | "viewerPermissions"
+    | "reviewDecision"
   >;
   checksState: PullRequestChecksState | null;
 }) {
@@ -78,7 +85,7 @@ export function PullRequestStatusSection({
     isReadyToMerge({
       isDraft: detail.isDraft,
       mergeability: detail.mergeability,
-      mergeBlocked: detail.mergeBlocked,
+      mergeBlocked: isPullRequestMergeBlocked(detail),
       reviewDecision: detail.reviewDecision ?? undefined,
       checksState: checksState ?? undefined,
     });

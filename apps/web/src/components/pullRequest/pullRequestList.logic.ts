@@ -83,7 +83,10 @@ export interface PullRequestLabelFacet extends PullRequestLabel {
 
 export type PullRequestViewers = PullRequestListResult["viewers"];
 
-type ScopedEntry = PullRequestListEntry & { readonly environmentId?: string };
+type ScopedEntry = PullRequestListEntry & {
+  readonly environmentId?: string;
+  readonly mergeBlocked?: boolean | null;
+};
 
 const pullRequestViewerKey = (entry: ScopedEntry): string =>
   `${entry.environmentId ?? ""} ${entry.host}`;
@@ -403,18 +406,72 @@ export function groupPullRequestsByInvolvement<Entry extends ScopedEntry>(
 /**
  * Nothing is left but the merge. A repository that asks for no review reports no decision, and one
  * without checks reports no state, but one of the two has to say yes. An approval can come from
- * somebody whose review the rules do not count, so the host's own refusal goes first.
+ * somebody whose review the rules do not count, so the host's own refusal goes first, and a row
+ * still waiting to hear about one is not called ready yet.
  */
 export function isReadyToMerge(
   entry: Pick<
-    PullRequestListEntry,
+    ScopedEntry,
     "isDraft" | "mergeability" | "mergeBlocked" | "reviewDecision" | "checksState"
   >,
 ): boolean {
-  if (entry.isDraft || entry.mergeability === "conflicting" || entry.mergeBlocked) return false;
+  if (entry.isDraft || entry.mergeability === "conflicting") return false;
+  if (entry.mergeBlocked || entry.mergeBlocked === null) return false;
   const approved = entry.reviewDecision === "approved";
   if (entry.checksState === undefined) return approved;
   return entry.checksState === "passing" && (approved || entry.reviewDecision === undefined);
+}
+
+/** The viewer's own pull requests the host itself calls approved, from a list filtered to them. */
+export interface HostApprovedPullRequests {
+  readonly entries: ReadonlyArray<ScopedEntry>;
+  readonly errors: ReadonlyArray<{ readonly projectId: string }>;
+  readonly truncated: boolean;
+}
+
+/**
+ * Which rows that look ready the host still refuses, by URL, null while unknown. GitHub reports no
+ * decision when a ruleset wants somebody else's review, and a row then shows any approval it has, a
+ * bot's included. Its own `review:approved` search leaves those out. A repository that asks for no
+ * review is left out of it too, so one counts only once the host has decided on a review there.
+ */
+export function pullRequestMergeBlocks(
+  own: ReadonlyArray<ScopedEntry>,
+  openApproved: HostApprovedPullRequests | null,
+  mergedApproved: HostApprovedPullRequests | null,
+): ReadonlyMap<string, boolean | null> {
+  const approved = new Set(openApproved?.entries.map((entry) => entry.url));
+  const deciding = new Set(
+    [
+      ...(openApproved?.entries ?? []),
+      ...(mergedApproved?.entries ?? []),
+      ...own.filter((entry) => entry.reviewDecision === "review-required"),
+    ].map(pullRequestRepositoryKey),
+  );
+  const blocks = new Map<string, boolean | null>();
+  for (const entry of own) {
+    if (entry.provider !== "github" || entry.state !== "open" || !isReadyToMerge(entry)) continue;
+    if (approved.has(entry.url)) blocks.set(entry.url, false);
+    else if (openApproved === null) blocks.set(entry.url, null);
+    else if (
+      openApproved.truncated ||
+      openApproved.errors.some((error) => error.projectId === entry.projectId)
+    )
+      continue;
+    else if (deciding.has(pullRequestRepositoryKey(entry))) blocks.set(entry.url, true);
+    else if (mergedApproved === null) blocks.set(entry.url, null);
+  }
+  return blocks;
+}
+
+export function withMergeBlocks<Entry extends ScopedEntry>(
+  entries: ReadonlyArray<Entry>,
+  blocks: ReadonlyMap<string, boolean | null>,
+): ReadonlyArray<Entry> {
+  return entries.map((entry) => {
+    const mergeBlocked = blocks.get(entry.url);
+    return mergeBlocked === undefined ? entry : { ...entry, mergeBlocked };
+  });
 }
 
 /**
@@ -688,7 +745,7 @@ export function retainVisiblePullRequestStatsBatches(
 }
 
 /** Recency pagination can introduce older priority rows; grouping pages would reorder read rows. */
-export function partitionPullRequestsWithPriority<Entry extends PullRequestListEntry>(
+export function partitionPullRequestsWithPriority<Entry extends ScopedEntry>(
   entries: ReadonlyArray<Entry>,
   authored: ReadonlyArray<Entry>,
   reviewRequested: ReadonlyArray<Entry>,
@@ -708,7 +765,7 @@ export function partitionPullRequestsWithPriority<Entry extends PullRequestListE
   for (const entry of entries) {
     const key = entry.url;
     if (authoredByKey.has(key)) {
-      // Only the viewer's own list asks whether the host blocks the merge.
+      // Only the viewer's own list is asked about blocked merges.
       const mergeBlocked = entry.mergeBlocked ?? authoredByKey.get(key)?.mergeBlocked;
       authoredByKey.set(key, mergeBlocked === undefined ? entry : { ...entry, mergeBlocked });
     } else if (reviewByKey.has(key)) {

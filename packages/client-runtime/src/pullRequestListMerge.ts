@@ -15,6 +15,8 @@ import { toSortableTimestamp } from "./state/threadSort.ts";
 
 export interface EnvironmentPullRequestEntry extends PullRequestListEntry {
   readonly environmentId: EnvironmentId;
+  /** Whether the host still wants a review, learned apart from the row. Null while that is asked. */
+  readonly mergeBlocked?: boolean | null;
 }
 
 export interface EnvironmentPullRequestError extends PullRequestListProjectError {

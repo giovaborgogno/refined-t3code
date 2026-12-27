@@ -762,65 +762,6 @@ describe("listChangeRequestsAcross", () => {
       }),
   );
 
-  it.effect("asks whether the merge is blocked only for the viewer's rows that look ready", () =>
-    Effect.gen(function* () {
-      const ready = {
-        ...searched("acme/web"),
-        nodeId: "blocked",
-        checksState: "passing" as const,
-        reviewDecision: "approved" as const,
-      };
-      let items = [
-        ready,
-        { ...ready, number: 2, nodeId: "clean", reviewDecision: null },
-        { ...ready, number: 3, nodeId: "failing", checksState: "failing" as const },
-        { ...ready, number: 4, nodeId: "draft", isDraft: true },
-        { ...ready, number: 5, nodeId: "calculating" },
-      ];
-      const reads: Array<ReadonlyArray<string>> = [];
-      const provider = yield* make.pipe(
-        Effect.provide(
-          mockApi({
-            searchPullRequests: () => Effect.succeed({ items, truncated: false }),
-            listMergeStates: ({ ids }) => {
-              reads.push(ids);
-              return Effect.succeed(
-                new Map([
-                  ["blocked", "BLOCKED"],
-                  ["clean", "CLEAN"],
-                  ["calculating", "UNKNOWN"],
-                ]),
-              );
-            },
-            forgetPullRequestLists: Effect.void,
-          }),
-        ),
-      );
-      const blocked = (involvement: "all" | "authored") =>
-        provider.listChangeRequestsAcross!({
-          ...across,
-          repositories: ["acme/web"],
-          involvement,
-        }).pipe(Effect.map((batch) => batch.items.map((item) => item.mergeBlocked)));
-
-      yield* blocked("all");
-      expect(reads).toEqual([]);
-      expect(yield* blocked("authored")).toEqual([true, false, undefined, undefined, undefined]);
-      expect(yield* blocked("authored")).toEqual([true, false, undefined, undefined, undefined]);
-      // A row that moved, a state GitHub was still working out, then everything after a refresh.
-      items = items.with(0, { ...ready, updatedAt: "2026-07-03T00:00:00Z" });
-      yield* blocked("authored");
-      yield* provider.forgetListedChangeRequests!;
-      yield* blocked("authored");
-      expect(reads).toEqual([
-        ["blocked", "clean", "calculating"],
-        ["calculating"],
-        ["blocked", "calculating"],
-        ["blocked", "clean", "calculating"],
-      ]);
-    }),
-  );
-
   it.effect("keeps the page and completed batches when a mergeability read stalls", () =>
     Effect.gen(function* () {
       const items = Array.from({ length: 101 }, (_, index) => ({

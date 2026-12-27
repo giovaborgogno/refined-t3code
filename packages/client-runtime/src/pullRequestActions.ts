@@ -36,6 +36,26 @@ export function allowedPullRequestUpdateMethods(pr: {
   );
 }
 
+/**
+ * Whether GitHub refuses the merge for now, over a missing review or check. No field says so, but
+ * the server offers auto-merge exactly while GitHub would not take the merge itself. A repository
+ * without auto-merge, or a read too narrow to compare branches, tells nothing and counts as open.
+ */
+export function isPullRequestMergeBlocked(
+  pr: Pick<PullRequestDetail, "provider" | "state" | "mergeability" | "baseComparison"> & {
+    readonly viewerPermissions: Pick<PullRequestDetail["viewerPermissions"], "actions">;
+  },
+): boolean {
+  return (
+    pr.provider === "github" &&
+    pr.state === "open" &&
+    pr.mergeability === "mergeable" &&
+    pr.baseComparison !== undefined &&
+    pr.baseComparison !== "unknown" &&
+    pr.viewerPermissions.actions.includes("enable-auto-merge")
+  );
+}
+
 /** Whether the host supports the action, the viewer may run it, and the change request's state allows it. */
 export function canPerformPullRequestAction(
   pr: PullRequestActionSubject,

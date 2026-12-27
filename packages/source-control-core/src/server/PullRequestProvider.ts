@@ -103,8 +103,6 @@ export interface ProviderChangeRequest {
   readonly isDraft: boolean;
   readonly mergeability: PullRequestMergeability;
   readonly rebaseRequired?: boolean | undefined;
-  /** A required review or check is missing. Absent where the host was not asked or cannot say. */
-  readonly mergeBlocked?: boolean | undefined;
   readonly additions: number;
   readonly deletions: number;
   readonly createdAt: string;

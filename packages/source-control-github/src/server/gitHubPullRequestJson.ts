@@ -445,7 +445,6 @@ export interface GitHubPullRequestDetail extends GitHubPullRequestListItem {
   readonly autoMergeEnabled?: boolean;
   readonly autoMergeMethod?: PullRequestMergeMethod;
   readonly mergeQueue?: PullRequestMergeQueueEntry;
-  readonly mergeBlocked?: boolean;
 }
 
 export interface GitHubWorkflowRunApproval {
@@ -1299,7 +1298,6 @@ export function toPullRequestCore(result: CoreResult): GitHubPullRequestCore | n
             ]
           : toCheckContexts(nodesOf(contexts)),
     }),
-    ...("mergeStateStatus" in pr ? mergeBlockedField(pr.mergeStateStatus) : {}),
     headRepositoryNameWithOwner: trimmed(pr.headRepository?.nameWithOwner),
     maintainerCanModify: pr.maintainerCanModify,
     canEditMaintainerEdits:
@@ -1791,14 +1789,6 @@ export const IMMEDIATELY_MERGEABLE: ReadonlySet<string> = new Set([
   "HAS_HOOKS",
   "UNSTABLE",
 ]);
-
-/** Conflicts and drafts are reported on their own, and while GitHub calculates it says neither. */
-export function mergeBlockedField(mergeStateStatus: string): { readonly mergeBlocked?: boolean } {
-  if (IMMEDIATELY_MERGEABLE.has(mergeStateStatus)) return { mergeBlocked: false };
-  return mergeStateStatus === "BLOCKED" || mergeStateStatus === "BEHIND"
-    ? { mergeBlocked: true }
-    : {};
-}
 
 /**
  * GitHub answers null only to a GitHub App installation, and no API says what an installation

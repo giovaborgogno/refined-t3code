@@ -87,7 +87,7 @@ export function isBranchPullRequestLinkedElsewhere(
 export type PullRequestRankStatus = Pick<
   PullRequestSummary,
   "state" | "mergeability" | "reviewDecision" | "checksState" | "isDraft"
-> & { readonly mergeBlocked?: boolean | undefined };
+> & { readonly mergeBlocked?: boolean | null | undefined };
 
 const isApprovedToMerge = (entry: PullRequestRankStatus) =>
   entry.checksState === "passing" && entry.reviewDecision === "approved" && !entry.mergeBlocked;

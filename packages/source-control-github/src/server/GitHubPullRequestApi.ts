@@ -68,7 +68,7 @@ import * as GitHubGraphQlClient from "./gitHubGraphQlClient.ts";
 import * as GitHubPullRequestLists from "./gitHubPullRequestLists.ts";
 import {
   PullRequestBatchesGraphQLGroup,
-  type PullRequestMergeabilityNodesPullRequest,
+  type NodesPullRequest,
 } from "./pullRequestBatches.graphql.ts";
 import {
   PullRequestMutationsGraphQLGroup,
@@ -670,17 +670,7 @@ export class GitHubPullRequestApi extends Context.Service<
       readonly cwd: string;
       readonly host: string;
       readonly ids: ReadonlyArray<string>;
-    }) => Effect.Effect<
-      ReadonlyArray<PullRequestMergeabilityNodesPullRequest>,
-      GitHubPullRequestApiError
-    >;
-
-    /** Each pull request's `mergeStateStatus` by node ID, for a few at a time: GitHub is slow here. */
-    readonly listMergeStates: (input: {
-      readonly cwd: string;
-      readonly host: string;
-      readonly ids: ReadonlyArray<string>;
-    }) => Effect.Effect<ReadonlyMap<string, string>, GitHubPullRequestApiError>;
+    }) => Effect.Effect<ReadonlyArray<NodesPullRequest>, GitHubPullRequestApiError>;
 
     readonly listPullRequestStats: (input: {
       readonly cwd: string;
@@ -2624,26 +2614,7 @@ export const make = Effect.gen(function* () {
       client.PullRequestMergeability({ ids: input.ids }, { partial: true }).pipe(
         graphql({ ...input, operation: "listMergeability" }),
         Effect.map(({ data }) =>
-          data.nodes.filter(
-            (node): node is PullRequestMergeabilityNodesPullRequest =>
-              node?.__typename === "PullRequest",
-          ),
-        ),
-      ),
-    ),
-
-    listMergeStates: Effect.fn("GitHubPullRequestApi.listMergeStates")((input) =>
-      client.PullRequestMergeStates({ ids: input.ids }, { partial: true }).pipe(
-        graphql({ ...input, operation: "listMergeStates" }),
-        Effect.map(
-          ({ data }) =>
-            new Map(
-              data.nodes.flatMap((node) =>
-                node?.__typename === "PullRequest"
-                  ? [[node.id, node.mergeStateStatus] as const]
-                  : [],
-              ),
-            ),
+          data.nodes.filter((node): node is NodesPullRequest => node?.__typename === "PullRequest"),
         ),
       ),
     ),
