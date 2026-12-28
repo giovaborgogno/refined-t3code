@@ -923,44 +923,40 @@ export function PullRequestsPage() {
   ]);
   const openEntries = requestedByNameQuery.data?.entries ?? [];
   const scrollRef = useRef<HTMLDivElement>(null);
-  const {
-    listedPullRequestTabStatuses,
-    groups,
-    entriesByStatsKey,
-    heldPullRequestsBySurface,
-  } = pullRequestGroups({
-    known: withMergeBlocks(withTeamReviewRequests(shownEntries, openEntries), mergeBlocks.blocks),
-    // The baseline was read without typed qualifiers, and rows cannot be checked for `checks:`.
-    baseline:
-      typedParsed.filters.checks === undefined && baselineQuery.data !== null
-        ? withMergeBlocks(withTeamReviewRequests(shownBaseline, openEntries), mergeBlocks.blocks)
-        : undefined,
-    providers: baselineQuery.data?.providers ?? listData?.providers ?? [],
-    viewers,
-    involvement: search.involvement,
-    localFilters,
-    hasLocalFilters,
-    text: typedParsed.text,
-    answeredLocally: querySettled && !showingCarried,
-    baselineEmpty,
-    held:
-      heldPartitions === undefined
-        ? undefined
-        : {
-            authored: withMergeBlocks(shownHeldAuthored, mergeBlocks.blocks),
-            reviewing: shownHeldReviewing,
-          },
-    authored:
-      partitionsWanted && authoredQuery.data !== null
-        ? withMergeBlocks(shownAuthored, mergeBlocks.blocks)
-        : undefined,
-    reviewing:
-      partitionsWanted && reviewingQuery.data !== null
-        ? withTeamReviewRequests(shownReviewing, openEntries)
-        : undefined,
-    partitionsWanted,
-    more: { entries: [...shownFirstMore, ...shownSecondMore], truncated: truncatedSections },
-  });
+  const { listedPullRequestTabStatuses, groups, entriesByStatsKey, heldPullRequestsBySurface } =
+    pullRequestGroups({
+      known: withMergeBlocks(withTeamReviewRequests(shownEntries, openEntries), mergeBlocks.blocks),
+      // The baseline was read without typed qualifiers, and rows cannot be checked for `checks:`.
+      baseline:
+        typedParsed.filters.checks === undefined && baselineQuery.data !== null
+          ? withMergeBlocks(withTeamReviewRequests(shownBaseline, openEntries), mergeBlocks.blocks)
+          : undefined,
+      providers: baselineQuery.data?.providers ?? listData?.providers ?? [],
+      viewers,
+      involvement: search.involvement,
+      localFilters,
+      hasLocalFilters,
+      text: typedParsed.text,
+      answeredLocally: querySettled && !showingCarried,
+      baselineEmpty,
+      held:
+        heldPartitions === undefined
+          ? undefined
+          : {
+              authored: withMergeBlocks(shownHeldAuthored, mergeBlocks.blocks),
+              reviewing: shownHeldReviewing,
+            },
+      authored:
+        partitionsWanted && authoredQuery.data !== null
+          ? withMergeBlocks(shownAuthored, mergeBlocks.blocks)
+          : undefined,
+      reviewing:
+        partitionsWanted && reviewingQuery.data !== null
+          ? withTeamReviewRequests(shownReviewing, openEntries)
+          : undefined,
+      partitionsWanted,
+      more: { entries: [...shownFirstMore, ...shownSecondMore], truncated: truncatedSections },
+    });
 
   const visibleStatsKeys = useRef({ key: filterKey, values: new Set<string>() });
   const [statsByRow, setStatsByRow] = useState<PullRequestDiffStats>(() => new Map());

@@ -200,7 +200,7 @@ function inFixedOrder(notices: ReadonlyArray<Notice>): Notice[] {
  * question, read aloud, any other notice that needs you (errors, then warnings), then the
  * thread's working state, and last a passive fact on its own.
  */
-export function composerPillFace(input: {
+function composerPillFace(input: {
   readonly request: boolean;
   readonly voice: boolean;
   readonly limit: boolean;
@@ -824,7 +824,12 @@ export function ComposerActivityPill({
             )}
             <span className="truncate">{title}</span>
             <span className="ms-auto shrink-0 text-2xs text-muted-foreground">
-              <AgentElapsed agent={toSubagentElapsedInput(row)} />
+              {activity ? (
+                <AgentElapsed
+                  environmentId={activity.environmentId}
+                  agent={toSubagentElapsedInput(row)}
+                />
+              ) : null}
             </span>
             {row.active ? (
               <Spinner size="xs" />
