@@ -25,6 +25,7 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
+import { textDirection } from "~/textDirection";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { CheckIcon, LinkIcon, MinusIcon, XIcon } from "lucide-react";
 import { useId, useRef, useState } from "react";
@@ -158,6 +159,7 @@ function PendingLinkRequest(props: {
         </p>
         {item.reason.trim() ? (
           <p
+            dir={textDirection(item.reason)}
             className={
               inPill ? "text-muted-foreground wrap-anywhere" : "text-sm text-muted-foreground"
             }
@@ -505,13 +507,13 @@ function LinkRequestDialog(props: {
                         <span className="block text-xs text-muted-foreground">
                           {unnamed ? (
                             <T>
-                              Create a link on a machine: Settings → Sharing & access → Authorized
-                              clients → Create link, then paste its code here.
+                              Create a link on a machine: Settings → Sharing & access → Clients →
+                              Create link, then paste its code here.
                             </T>
                           ) : (
                             <T>
                               Create a link on <Var>{targetName}</Var>: Settings → Sharing & access
-                              → Authorized clients → Create link, then paste its code here.
+                              → Clients → Create link, then paste its code here.
                             </T>
                           )}
                         </span>

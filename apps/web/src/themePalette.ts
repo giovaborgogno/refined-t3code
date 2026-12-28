@@ -302,7 +302,7 @@ function publishedThemeColors(
   const base =
     appearance === theme.appearance && theme.canvas !== undefined && theme.accent !== undefined
       ? createVividThemeColors(appearance, theme.canvas, theme.accent)
-      : getDefaultThemeColors(appearance);
+      : getStandardPaintedThemeColors(appearance);
   return { ...base, ...lenientThemeColorOverrides(colors ?? {}) };
 }
 
@@ -463,13 +463,26 @@ function legacyThemeMode(theme: ThemePreference): ThemeAppearance | null {
   return theme === LEGACY_T3_CHAT_DARK_THEME_ID ? "dark" : null;
 }
 
-// index.css paints its own neutrals; the shared palette is what mobile uses.
+// Roles where index.css visibly differs from the shared palette mobile uses: the message
+// bubbles, and the neutral canvas that chrome, toolbar and terminal repeat.
 const STANDARD_WEB_PAINTED_COLORS: Record<ThemeAppearance, Partial<ThemeColors>> = {
-  light: { canvas: "#ffffff", messageSurface: "#f1f1f3" },
-  dark: { canvas: "#121213", messageSurface: "#1f1f22" },
+  light: {
+    canvas: "#ffffff",
+    chrome: "#ffffff",
+    toolbar: "#ffffff",
+    terminalBackground: "#ffffff",
+    messageSurface: "#f1f1f3",
+  },
+  dark: {
+    canvas: "#121213",
+    chrome: "#121213",
+    toolbar: "#121213",
+    terminalBackground: "#121213",
+    messageSurface: "#1f1f22",
+  },
 };
 
-/** The standard theme as index.css paints it, for solves that measure the page. */
+/** Close to what index.css paints with no theme selected; other roles, like muted text, differ. */
 function getStandardPaintedThemeColors(appearance: ThemeAppearance): ThemeColors {
   return { ...getStandardThemeColors(appearance), ...STANDARD_WEB_PAINTED_COLORS[appearance] };
 }
